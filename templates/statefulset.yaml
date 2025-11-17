@@ -1,0 +1,75 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ .Chart.Name }}
+  labels:
+    app: {{ .Chart.Name }}
+spec:
+  selector:
+    matchLabels:
+      app: {{ .Chart.Name }}
+  template:
+    metadata:
+      labels:
+        app: {{ .Chart.Name }}
+    spec:
+      initContainers:
+        - name: init-ncps-pv
+          image: alpine
+          args:
+            - /bin/sh
+            - -c
+            - mkdir -m 0755 -p {{ .Values.dbVolume.mountPath }}/var && mkdir -m 0700 -p {{ .Values.dbVolume.mountPath }}/var/ncps && mkdir -m 0700 -p {{ .Values.dbVolume.mountPath }}/var/ncps/db
+          volumeMounts:
+            - name: {{ .Values.dbVolume.name }}
+              mountPath: {{ .Values.dbVolume.mountPath }}
+        - name: init-ncps-db
+          image: kalbasit/ncps
+          args:
+            - /bin/dbmate
+            - --url=sqlite:{{ .Values.dbVolume.mountPath }}/var/ncps/db/db.sqlite
+            - migrate
+            - up
+          volumeMounts:
+            - name: {{ .Values.dbVolume.name }}
+              mountPath: {{ .Values.dbVolume.mountPath }}
+      containers:
+        - name: {{ .Chart.Name }}
+          image: kalbasit/ncps
+          args:
+            - /bin/ncps
+            - serve
+            - --cache-hostname={{ .Values.ncps.hostname }}
+            - --cache-data-path={{ .Values.nixStoreVolume.mountPath }}
+            - --cache-database-url=sqlite:{{ .Values.dbVolume.mountPath }}/var/ncps/db/db.sqlite
+            - --upstream-cache={{ .Values.ncps.upstreamCache }}
+            - --upstream-cache=https://cache.nixos.org
+            - --upstream-public-key={{ .Values.ncps.upstreamPublicKey }}
+            - --upstream-public-key=cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY=
+          resources:
+            requests:
+              cpu: {{ .Values.scale.cpuRequest }}
+              memory: {{ .Values.scale.memoryRequest }}
+            limits:
+              cpu: {{ .Values.scale.cpuLimit }}
+              memory: {{ .Values.scale.memoryLimit }}
+          volumeMounts:
+            - name: {{ .Values.nixStoreVolume.name }}
+              mountPath: {{ .Values.nixStoreVolume.mountPath }}
+          volumeMounts:
+            - name: {{ .Values.dbVolume.name }}
+              mountPath: {{ .Values.dbVolume.mountPath }}
+      volumes:
+        - name: {{ .Values.nixStoreVolume.name }}
+          persistentVolumeClaim:
+            claimName: {{ .Values.nixStoreVolume.name }}
+  volumeClaimTemplates:
+    - metadata:
+        name: {{ .Values.dbVolume.name }}
+      spec:
+        storageClassName: local-path
+        accessModes:
+          - ReadWriteOnce
+        resources:
+          requests:
+            storage: {{ .Values.dbVolume.size }}

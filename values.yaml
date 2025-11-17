@@ -1,0 +1,19 @@
+nixStoreVolume:
+  name: nix-cache-store
+  size: 150Gi
+  hostPath: /nix-cache
+  mountPath: /storage
+dbVolume:
+  name: nix-cache-db
+  size: 2Gi
+  mountPath: /db
+ncps:
+  hostname: nix-cache.nix-cache.svc.cluster.local
+  upstreamCache: https://...
+  upstreamPublicKey: domain-1:key
+scale:
+  cpuRequest: 200m
+  cpuLimit: 500m
+  memoryRequest: 256Mi
+  memoryLimit: 512Mi
+  maxReplicas: 5
